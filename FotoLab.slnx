@@ -1,0 +1,24 @@
+<Solution>
+  <Project Path="Server/FotoLab.csproj" />
+  <Folder Name="/Angular/">
+    <File Path="client/package.json" />
+    <File Path="client/angular.json" />
+    <File Path="client/src/main.ts" />
+    <File Path="client/src/scene.ts" />
+    <File Path="client/src/api.ts" />
+    <File Path="client/src/icon.ts" />
+    <File Path="client/src/studio.html" />
+    <File Path="client/src/styles.css" />
+    <File Path="client/src/index.html" />
+  </Folder>
+  <Folder Name="/Документація/">
+    <File Path="README.md" />
+    <File Path="docs/functional-requirements.md" />
+    <File Path="docs/test-report.md" />
+  </Folder>
+  <Folder Name="/Тести/">
+    <File Path="tests/check.py" />
+    <File Path="tests/browser.cjs" />
+    <File Path="tests/package.json" />
+  </Folder>
+</Solution>

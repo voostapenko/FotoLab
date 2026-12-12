@@ -1,0 +1,440 @@
+<header class="top" [attr.inert]="modal ? '' : null">
+  <button class="brand" aria-label="FotoLab — головна" (click)="navigate('home')">
+    <span class="mark"><fl-icon name="logo" /></span>Foto<span class="light"
+      >Lab</span
+    >
+  </button>
+  <nav class="topnav" aria-label="Головне меню">
+    <button [attr.aria-current]="page==='home'?'page':null" (click)="navigate('home')" [disabled]="busy">Головна</button>
+    <button [attr.aria-current]="page==='editor'?'page':null" (click)="navigate('editor')" [disabled]="busy">Редактор</button>
+    <button [attr.aria-current]="page==='catalog'?'page':null" (click)="navigate('catalog')" [disabled]="busy">Каталог</button>
+    <button [attr.aria-current]="page==='settings'?'page':null" (click)="navigate('settings')" [disabled]="busy">Налаштування</button>
+  </nav><span class="spacer"></span>
+  <button
+    class="avatar"
+    [attr.aria-label]="email || 'Увійти'"
+    (click)="account()"
+    [disabled]="busy"
+  >
+    @if(email){ {{greeting[0]?.toUpperCase()}} }@else{<fl-icon name="user" /> Увійти}
+  </button>
+</header>
+<input
+  hidden
+  #picker
+  type="file"
+  accept="image/png,image/jpeg,image/webp"
+  (change)="upload($event)"
+/>
+<main [hidden]="page!=='editor'" [attr.inert]="busy || modal ? '' : null">
+  <input hidden #layerPicker aria-label="Файл фотошару" type="file" accept="image/png,image/jpeg,image/webp" (change)="upload($event,true)" />
+  <section class="docbar">
+    <div class="docname">
+      <input
+        aria-label="Назва проєкту"
+        [value]="title"
+        maxlength="100"
+        (change)="setTitle($event)"
+      />
+      <small
+        ><span class="dot" [class.changed]="dirty"></span>{{dirty?'Є незбережені
+        зміни':id?'Збережено':'Локальне полотно'}}</small
+      >
+    </div>
+    <div class="actions">
+      <button [disabled]="!ready" (click)="show('new')">Нове полотно</button>
+      <button (click)="picker.click()"><fl-icon name="upload" />Імпорт</button>
+      <button (click)="save()" [disabled]="!ready">
+        <fl-icon name="save" />Зберегти
+      </button>
+      @if(id){<button (click)="save(true)">Зберегти як копію</button>}
+      <button class="primary" (click)="show('export')" [disabled]="!ready">
+        <fl-icon name="download" />Експорт
+      </button>
+    </div>
+  </section>
+  <div class="workspace">
+    <nav class="rail" aria-label="Інструменти">
+      @for(t of tools; track t.id){
+      <button
+        [class.active]="tool===t.id"
+        [attr.aria-pressed]="tool===t.id"
+        (click)="select(t.id)"
+      >
+        <fl-icon [name]="t.id" /><span>{{t.label}}</span>
+      </button>
+      }
+    </nav>
+    <section class="stage">
+      <div class="stagebar">
+        <span><fl-icon name="image" />Полотно</span>
+        <div class="history">
+          <button
+            aria-label="Скасувати"
+            title="Скасувати (⌘/Ctrl Z)"
+            [disabled]="!undoStack.length"
+            (click)="undo()"
+          >
+            <fl-icon name="undo" />
+          </button>
+          <button
+            aria-label="Повторити"
+            title="Повторити (⌘/Ctrl Shift Z)"
+            [disabled]="!redoStack.length"
+            (click)="undo(true)"
+          >
+            <fl-icon name="redo" />
+          </button>
+        </div>
+      </div>
+      <div class="mount">
+        <canvas
+          #art
+          aria-label="Полотно фоторедактора"
+          [class.draw]="tool!=='adjust'"
+          (pointerdown)="down($event)"
+          (pointermove)="move($event)"
+          (pointerup)="up($event)"
+          (pointercancel)="cancel()"
+        ></canvas>
+      </div>
+      <div class="status">
+        <span>{{width}} × {{height}} px</span
+        ><span>{{scene.layers.length+1}} шар.</span>
+      </div>
+    </section>
+    <aside>
+      <section class="panel tools-panel">
+        <div class="sectionhead">
+          <h2>
+            {{tool==='adjust'?'Корекція':tool==='crop'?'Кадрування':tool==='brush'?'Пензель':tool==='text'?'Текст':'Переміщення'}}
+          </h2>
+          <fl-icon [name]="tool" />
+        </div>
+        @if(tool==='adjust'){
+        <label class="subhead">Стилі</label>
+        <div class="presets">
+          @for(p of presets;track p.name;let i=$index){
+          <button [class.chosen]="presetOn(p.v)" (click)="setPreset(p.v)">
+            <img
+              alt=""
+              [src]="original?.src || '/launch.jpg'"
+              [class]="'pr'+i"
+            /><span>{{p.name}}</span>
+          </button>
+          }
+        </div>
+        <div class="line"></div>
+        @for(s of sliders;track s.key){<label class="slider"
+          ><span>{{s.name}} <output>{{scene[s.key]}}%</output></span
+          ><input
+            [attr.aria-label]="s.name"
+            type="range"
+            min="0"
+            max="200"
+            step="1"
+            [value]="scene[s.key]"
+            (change)="setFilter(s.key,+val($event))" /></label
+        >} }@else if(tool==='crop'){
+        <p>Протягніть рамку на фото, щоб вибрати межі кадру.</p>
+        <button class="wide primary" [disabled]="!guide" (click)="applyCrop()">
+          Обрізати за рамкою
+        </button>
+        <form (submit)="$event.preventDefault(); cropCentered(cropW.valueAsNumber, cropH.valueAsNumber)">
+          <div class="pair">
+            <label>Ширина кадру, px<input #cropW type="number" required min="1" [max]="width" [value]="width"></label>
+            <label>Висота кадру, px<input #cropH type="number" required min="1" [max]="height" [value]="height"></label>
+          </div>
+          <button class="wide" type="submit">Обрізати по центру</button>
+        </form>
+        <div class="pair">
+          <button (click)="rotate()"><fl-icon name="rotate" />90°</button
+          ><button (click)="mirror()"><fl-icon name="flip" />Дзеркало</button>
+        </div>
+        <button class="wide" (click)="resetCrop()">
+          Відновити повний кадр
+        </button>
+        }@else if(tool==='text'||tool==='brush'){
+        <p>
+          {{tool==='text'?'Введіть підпис і натисніть на фото, щоб розмістити
+          його.':'Проведіть по фото. Кожен мазок з’явиться окремим шаром.'}}
+        </p>
+        @if(tool==='text'){<label
+          >Підпис<input
+            maxlength="160"
+            [value]="text"
+            (input)="text=val($event)" /></label
+        >}
+        <label class="slider"
+          ><span>Розмір <output>{{size}} px</output></span
+          ><input
+            type="range"
+            min="1"
+            max="160"
+            [value]="size"
+            (input)="size=+val($event)"
+        /></label>
+        <label class="colorrow"
+          >Колір<input
+            type="color"
+            aria-label="Колір"
+            [value]="color"
+            (input)="color=val($event)"
+        /></label>
+        }@else{
+        <p>
+          {{layer?'Перетягніть на полотні вибраний шар.':'Виберіть шар у списку праворуч.'}}
+        </p>
+        }
+      </section>
+      <section class="panel">
+        <div class="sectionhead">
+          <h2>Шари</h2>
+          <button type="button" (click)="layerPicker.click()" [disabled]="!ready"><fl-icon name="image"/>Додати фото</button>
+          <span class="count">{{scene.layers.length+1}}</span>
+        </div>
+        <div class="stack">
+          @for(l of layers;track l.id){
+          <div class="row" [class.selected]="l.id===selected">
+            <button class="layername" (click)="choose(l)">
+              <fl-icon [name]="l.kind==='photo'?'image':l.kind==='text'?'text':'brush'" /><span
+                >{{l.name}}</span
+              >
+            </button>
+            <button
+              class="mini"
+              [attr.aria-label]="l.visible?'Приховати шар':'Показати шар'"
+              (click)="toggle(l)"
+            >
+              <fl-icon [name]="l.visible?'eye':'hidden'" />
+            </button>
+          </div>
+          }
+          <div class="base row">
+            <img alt="" [src]="original?.src || '/launch.jpg'" /><span
+              >Фотографія</span
+            ><fl-icon name="lock" />
+          </div>
+        </div>
+        @if(layer;as l){
+        @if(l.kind==='photo'){
+          <label class="slider"><span>Ширина <output>{{l.width}} px</output></span>
+            <input aria-label="Ширина фотошару" type="range" min="1" max="2048" [value]="l.width" (change)="resizePhoto(+val($event))">
+          </label>
+        }
+        <label class="slider"
+          ><span>Непрозорість <output>{{l.opacity}}%</output></span
+          ><input
+            type="range"
+            aria-label="Непрозорість"
+            min="0"
+            max="100"
+            [value]="l.opacity"
+            (change)="opacity(+val($event))"
+        /></label>
+        @if(l.kind!=='photo'){
+          <label class="colorrow">Колір шару<input type="color" [value]="l.color"
+            (change)="changeLayerStyle(val($event), l.size)"></label>
+          <label class="slider"><span>{{l.kind==='text'?'Розмір шрифту':'Товщина мазка'}} <output>{{l.size}} px</output></span>
+            <input aria-label="Розмір шару" type="range" min="1" max="160" [value]="l.size"
+              (change)="changeLayerStyle(l.color, +val($event))"></label>
+        }
+        @if(l.kind==='text'){<label
+          >Текст шару<input
+            [value]="l.text"
+            maxlength="160"
+            (change)="layerText($event)" /></label
+        >}
+        <button class="wide" (click)="duplicateLayer()">Дублювати шар</button>
+        <div class="layeractions">
+          <button
+            aria-label="Шар вище"
+            [disabled]="scene.layers.at(-1)?.id===l.id"
+            (click)="shift(1)"
+          >
+            <fl-icon name="up" /></button
+          ><button
+            aria-label="Шар нижче"
+            [disabled]="scene.layers[0]?.id===l.id"
+            (click)="shift(-1)"
+          >
+            <fl-icon name="down" /></button
+          ><button aria-label="Видалити шар" (click)="removeLayer()">
+            <fl-icon name="trash" />
+          </button>
+        </div>
+        }
+      </section>
+    </aside>
+  </div>
+</main>
+@if(page!=='editor'){
+<main class="hub" [attr.inert]="busy || modal ? '' : null">
+  @if(page==='home'){
+    <section class="homeCover">
+      <div><h1>{{email?'Ваша фотостудія':'Фотостудія'}}</h1>
+        <p>{{dirty?'На полотні є незбережені зміни.':email?'Відкрийте власне фото або продовжте збережену роботу.':'Редагуйте фото, створюйте колажі та зберігайте їх у своєму каталозі.'}}</p>
+        <div class="pageactions"><button class="primary" (click)="picker.click()" [disabled]="!ready"><fl-icon name="upload"/>Імпортувати фото</button>
+        <button [disabled]="!ready" (click)="show('new')">Нове полотно</button>
+        <button (click)="navigate('editor')">{{dirty||id?'Продовжити редагування':'Відкрити редактор'}}</button></div>
+      </div><img src="/launch.jpg" alt="Ракета на стартовому майданчику">
+    </section>
+    <section class="library"><div class="sectionhead"><h2>Останні роботи</h2><button (click)="navigate('catalog')">Увесь каталог</button></div>
+      @if(!email){<div class="emptyState"><fl-icon name="gallery"/><h3>Ваші збережені фото</h3><p>Увійдіть, щоб бачити свої роботи на головній.</p><button (click)="auth('')">Увійти в акаунт</button></div>}
+      @else if(cards.length){<div class="cards">@for(c of cards.slice(0,4);track c.id){<div class="card"><button class="openCard" [attr.aria-label]="c.name" (click)="openProject(c.id)"><img [src]="c.preview" alt=""><strong>{{c.name}}</strong><small>{{date(c.updated)}}</small></button></div>}</div>}
+      @else{<div class="emptyState"><h3>Перша робота з’явиться тут після збереження</h3><button (click)="navigate('editor')">Перейти до редактора</button></div>}
+    </section>
+  }@else if(page==='catalog'){
+    <div class="pagetitle"><div><h1>Каталог фото</h1>@if(email){<p>Збережені роботи · {{cards.length}}</p>}</div>
+    @if(email && cards.length){<button (click)="picker.click()" class="primary"><fl-icon name="upload"/>Імпортувати фото</button>}</div>
+    @if(!email){<div class="emptyState"><fl-icon name="lock"/><h2>Особистий каталог</h2><p>Увійдіть або створіть акаунт, щоб зберігати та відкривати фото.</p><button class="primary" (click)="auth('')">Увійти в акаунт</button></div>}
+    @else{
+@if(!cards.length){
+    <div class="emptyState"><fl-icon name="gallery"/><h2>Каталог поки порожній</h2><p>Імпортуйте фото в редактор і натисніть «Зберегти».</p><button class="primary" (click)="picker.click()">Імпортувати фото</button></div>
+    } @else {
+    <div class="galleryTools">
+      <label>Пошук за назвою<input type="search" [value]="search" (input)="search=val($event)" placeholder="Назва проєкту"></label>
+      <label>Сортування<select [value]="order" (change)="order=val($event)==='name'?'name':'recent'">
+        <option value="recent">Останні зміни</option><option value="name">За назвою</option>
+      </select></label>
+    </div>
+    @if(!visibleCards.length){<p>За цією назвою нічого не знайдено.</p>}
+    }
+    <div class="cards">
+      @for(c of visibleCards;track c.id){
+      <div class="card">
+        <button class="openCard" [attr.aria-label]="c.name" (click)="openProject(c.id)" [disabled]="busy">
+          <img [src]="c.preview" alt="" /><strong>{{c.name}}</strong><small>{{date(c.updated)}}</small></button
+        ><button class="peek" (click)="preview(c)" [disabled]="busy">Перегляд</button><button
+          class="mini"
+          aria-label="Видалити проєкт"
+          (click)="deleteProject(c)"
+          [disabled]="busy"
+        >
+          <fl-icon name="trash" />
+        </button>
+      </div>
+      }
+    </div>
+    }
+  }@else{
+    <div class="pagetitle"><h1>Налаштування акаунта</h1></div>
+    @if(!email){<div class="emptyState"><h2>Увійдіть у свій акаунт</h2><button class="primary" (click)="auth('')">Увійти в акаунт</button></div>}
+    @else{
+    <div class="settingsGrid">
+      <form #profileForm class="settingsCard" (submit)="$event.preventDefault();settings('profile',{displayName:dn.value,exportFormat:fmt.value},profileForm)">
+        <h2>Профіль</h2><label>Ім’я у студії<input #dn [value]="greeting" required maxlength="60" autocomplete="nickname"></label>
+        <label>Типовий формат експорту<select #fmt [value]="preferredFormat"><option value="png">PNG</option><option value="jpeg">JPEG</option></select></label>
+        <button class="primary">Зберегти профіль</button>
+      </form>
+      <form #emailForm class="settingsCard" (submit)="$event.preventDefault();settings('email',{email:em.value,currentPassword:ep.value},emailForm)">
+        <h2>Електронна пошта</h2><label>Email для входу<input #em [value]="email" type="email" autocomplete="email" maxlength="254" required></label>
+        <label>Пароль для зміни email<input #ep type="password" autocomplete="current-password" maxlength="128" required></label><button>Змінити email</button>
+      </form>
+      <form #passForm class="settingsCard" (submit)="$event.preventDefault();passwordChange(old.value,next.value,repeat.value,passForm)">
+        <h2>Безпека</h2><label>Поточний пароль<input #old type="password" autocomplete="current-password" maxlength="128" required></label>
+        <label>Новий пароль<input #next type="password" autocomplete="new-password" minlength="8" maxlength="128" required></label>
+        <label>Повторіть новий пароль<input #repeat type="password" autocomplete="new-password" minlength="8" maxlength="128" required></label><button>Змінити пароль</button>
+      </form>
+      <section class="settingsCard"><h2>Поточна сесія</h2><p>{{email}}</p><button (click)="exitAccount()">Вийти з акаунта</button></section>
+    </div>}
+  }
+</main>}
+@if(notice&&!modal){
+<div role="status" class="toast">
+  {{notice}}<button aria-label="Закрити" (click)="notice=''">×</button>
+</div>
+} @if(error&&!modal){
+<div role="alert" class="toast bad">
+  {{error}} @if(id && page==='editor'){<button (click)="save(true)">Зберегти копію</button>}<button
+    aria-label="Закрити"
+    (click)="error=''"
+  >
+    ×
+  </button>
+</div>
+} @if(modal){
+<div class="veil">
+  <section
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="modal-title"
+    class="dialog"
+    [class.large]="modal==='preview'"
+  >
+    <div class="sectionhead">
+      <h2 id="modal-title">
+        {{modal==='new'?'Нове полотно':modal==='preview'?previewName:modal==='export'?'Експорт зображення':authMode==='login'?'Вхід у FotoLab':'Створити акаунт'}}
+      </h2>
+      <button
+        class="mini"
+        aria-label="Закрити діалог"
+        [disabled]="busy"
+        (click)="show('')"
+      >
+        <fl-icon name="close" />
+      </button>
+    </div>
+    @if(modal==='new'){
+      <form (submit)="$event.preventDefault();createCanvas(w.valueAsNumber,h.valueAsNumber,clear.checked,bg.value)">
+        <div class="pair">
+          <label>Ширина, px<input #w type="number" min="1" max="2048" step="1" value="1024" required></label>
+          <label>Висота, px<input #h type="number" min="1" max="2048" step="1" value="768" required></label>
+        </div>
+        <label>Прозорий фон<input #clear type="checkbox" checked (change)="bg.disabled=clear.checked"></label>
+        <label>Колір фону<input #bg type="color" value="#ffffff" disabled></label>
+        <button class="primary wide" [disabled]="busy">Створити полотно</button>
+      </form>
+    }@else if(modal==='auth'){
+    <form (submit)="$event.preventDefault();sign(em.value,pw.value)">
+      <label
+        >Email<input
+          #em
+          type="email"
+          autocomplete="email"
+          placeholder="you@example.com"
+          required
+          maxlength="254"
+      /></label>
+      <label
+        >Пароль<input
+          #pw
+          type="password"
+          [attr.autocomplete]="authMode==='login'?'current-password':'new-password'"
+          [minLength]="authMode==='register'?8:1"
+          maxlength="128"
+          required
+          [placeholder]="authMode==='register'?'Щонайменше 8 символів':'Ваш пароль'"
+      /></label>
+      <button class="primary wide" [disabled]="busy">
+        {{authMode==='login'?'Увійти':'Зареєструватися'}}
+      </button>
+    </form>
+    <button
+      class="link"
+      [disabled]="busy"
+      (click)="authMode=authMode==='login'?'register':'login';error=''"
+    >
+      {{authMode==='login'?'Створити акаунт':'У мене вже є акаунт'}}
+    </button>
+    }@else if(modal==='export'){
+    <p>{{title}} · {{width}} × {{height}} px</p>
+    <div class="pair">
+      <button [class.chosen]="format==='png'" (click)="format='png'">PNG</button
+      ><button [class.chosen]="format==='jpeg'" (click)="format='jpeg'">
+        JPEG
+      </button>
+    </div>
+    <button class="primary wide" (click)="exportImage()">
+      <fl-icon name="download" />Завантажити файл
+    </button>
+    }@else if(modal==='preview'){
+      <img class="fullpreview" [src]="previewUrl" [alt]="previewName">
+      <div class="pageactions"><button (click)="openProject(previewId)" [disabled]="busy">Редагувати</button>
+      <a class="downloadLink" [href]="previewUrl" [download]="previewName+'.png'">Завантажити PNG</a></div>
+    } @if(error){
+    <p role="alert" class="err">{{error}}</p>
+    }
+  </section>
+</div>
+}

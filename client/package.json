@@ -1,0 +1,23 @@
+{
+  "name": "fotolab-studio",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "build": "ng build",
+    "start": "ng serve --proxy-config proxy.json"
+  },
+  "dependencies": {
+    "@angular/common": "^21.0.0",
+    "@angular/core": "^21.0.0",
+    "@angular/platform-browser": "^21.0.0",
+    "rxjs": "^7.8.2",
+    "tslib": "^2.8.1"
+  },
+  "devDependencies": {
+    "@angular/build": "^21.0.0",
+    "@angular/cli": "^21.0.0",
+    "@angular/compiler": "^21.0.0",
+    "@angular/compiler-cli": "^21.0.0",
+    "typescript": "~5.9.3"
+  }
+}

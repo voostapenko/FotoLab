@@ -1,0 +1,9 @@
+**/bin/
+**/obj/
+.idea/
+client/node_modules/
+tests/node_modules/
+client/.angular/
+Server/App_Data/
+Server/wwwroot/
+.DS_Store

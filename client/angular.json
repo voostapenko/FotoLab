@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "cli": { "analytics": false },
+  "projects": {
+    "studio": {
+      "projectType": "application",
+      "root": "",
+      "sourceRoot": "src",
+      "architect": {
+        "build": {
+          "builder": "@angular/build:application",
+          "options": {
+            "browser": "src/main.ts",
+            "index": "src/index.html",
+            "tsConfig": "tsconfig.json",
+            "styles": ["src/styles.css"],
+            "assets": [{ "glob": "**/*", "input": "public", "output": "/" }],
+            "outputPath": { "base": "../Server/wwwroot", "browser": "" },
+            "outputHashing": "all"
+          }
+        },
+        "serve": {
+          "builder": "@angular/build:dev-server",
+          "options": { "buildTarget": "studio:build" }
+        }
+      }
+    }
+  }
+}
